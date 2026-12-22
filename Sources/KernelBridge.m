@@ -4,11 +4,18 @@
 #import <UIKit/UIKit.h>
 #import <mach-o/dyld.h>
 #import <sys/sysctl.h>
+#include <math.h>
 
 @implementation SystemSnapshot
 @end
 
 @implementation KernelBridge
+
++ (void)initialize {
+    if (self == [KernelBridge class]) {
+        [UIDevice currentDevice].batteryMonitoringEnabled = YES;
+    }
+}
 
 + (NSString *)sysctlStringForKey:(const char *)key {
     size_t size = 0;
@@ -64,9 +71,8 @@
     }
 
     UIDevice *dev = [UIDevice currentDevice];
-    dev.batteryMonitoringEnabled = YES;
     float level = dev.batteryLevel;
-    snap.batteryPercent = (level >= 0) ? (int)(level * 100.0f) : -1;
+    snap.batteryPercent = (level >= 0) ? (int)roundf(level * 100.0f) : -1;
     switch (dev.batteryState) {
         case UIDeviceBatteryStateCharging:
             snap.batteryStateText = @"Заряжается";
