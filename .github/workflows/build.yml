@@ -29,6 +29,6 @@ jobs:
       - name: Publish to Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.0
-          name: KernelPulse v1.2.0
+          tag_name: v1.3.0
+          name: KernelPulse v1.3.0
           files: KernelPulse.ipa
