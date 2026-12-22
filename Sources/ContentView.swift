@@ -3,13 +3,14 @@ import SwiftUI
 struct StatRow: View {
     let title: String
     let value: String
+    var valueColor: Color = .secondary
     
     var body: some View {
         HStack {
             Text(title)
             Spacer()
             Text(value)
-                .foregroundColor(.secondary)
+                .foregroundColor(valueColor)
                 .font(.system(.body, design: .monospaced))
         }
     }
@@ -24,9 +25,39 @@ struct ContentView: View {
     
     let timer = Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()
     
+    private var thermalColor: Color {
+        switch snap.thermalLevel {
+        case 0: return .green
+        case 1: return .yellow
+        case 2: return .orange
+        default: return .red
+        }
+    }
+    
     var body: some View {
         NavigationView {
             List {
+                Section("Нагрев корпуса и питание") {
+                    HStack {
+                        Image(systemName: snap.thermalLevel >= 2 ? "flame.fill" : "thermometer.medium")
+                            .foregroundColor(thermalColor)
+                        Text("Температура ядра")
+                        Spacer()
+                        Text(snap.thermalStateText)
+                            .foregroundColor(thermalColor)
+                            .fontWeight(.semibold)
+                    }
+                    StatRow(
+                        title: "Заряд батареи",
+                        value: snap.batteryPercent >= 0 ? "\(snap.batteryPercent)% (\(snap.batteryStateText))" : snap.batteryStateText
+                    )
+                    StatRow(
+                        title: "Энергосбережение",
+                        value: snap.isLowPowerMode ? "Включено" : "Выключено",
+                        valueColor: snap.isLowPowerMode ? .yellow : .secondary
+                    )
+                }
+                
                 Section("Ядро Darwin / Железо") {
                     StatRow(title: "Модель платы", value: snap.machineArch)
                     StatRow(title: "Версия ядра XNU", value: snap.kernelVersion)
@@ -105,7 +136,7 @@ struct ContentView: View {
                     }
                 }
             }
-            .navigationTitle("KernelPulse v1.1")
+            .navigationTitle("KernelPulse v1.2")
             .onReceive(timer) { _ in
                 snap = KernelBridge.captureSnapshot()
             }
