@@ -12,8 +12,11 @@ targets:
       - path: Sources
     settings:
       base:
+        PRODUCT_NAME: KernelPulse
         PRODUCT_BUNDLE_IDENTIFIER: com.uio3er.kernelpulse
         SWIFT_OBJC_BRIDGING_HEADER: Sources/KernelBridge.h
+        CLANG_CXX_LANGUAGE_STANDARD: c++17
+        OTHER_LDFLAGS: "-lc++"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
