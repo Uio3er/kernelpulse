@@ -1,6 +1,7 @@
 #import "KernelBridge.h"
 #import "MachStats.h"
 #import "CppBench.hpp"
+#import <UIKit/UIKit.h>
 #import <mach-o/dyld.h>
 #import <sys/sysctl.h>
 
@@ -40,6 +41,46 @@
     long hours = (raw.uptimeSeconds % 86400) / 3600;
     long mins = (raw.uptimeSeconds % 3600) / 60;
     snap.uptimeFormatted = [NSString stringWithFormat:@"%ldд %ldч %ldм", days, hours, mins];
+
+    NSProcessInfo *proc = [NSProcessInfo processInfo];
+    snap.isLowPowerMode = proc.isLowPowerModeEnabled;
+    switch (proc.thermalState) {
+        case NSProcessInfoThermalStateNominal:
+            snap.thermalLevel = 0;
+            snap.thermalStateText = @"Норма (Холодный)";
+            break;
+        case NSProcessInfoThermalStateFair:
+            snap.thermalLevel = 1;
+            snap.thermalStateText = @"Тёплый (Лёгкий нагрев)";
+            break;
+        case NSProcessInfoThermalStateSerious:
+            snap.thermalLevel = 2;
+            snap.thermalStateText = @"Горячий (Троттлинг CPU)";
+            break;
+        case NSProcessInfoThermalStateCritical:
+            snap.thermalLevel = 3;
+            snap.thermalStateText = @"КРИТИЧЕСКИЙ ПЕРЕГРЕВ";
+            break;
+    }
+
+    UIDevice *dev = [UIDevice currentDevice];
+    dev.batteryMonitoringEnabled = YES;
+    float level = dev.batteryLevel;
+    snap.batteryPercent = (level >= 0) ? (int)(level * 100.0f) : -1;
+    switch (dev.batteryState) {
+        case UIDeviceBatteryStateCharging:
+            snap.batteryStateText = @"Заряжается";
+            break;
+        case UIDeviceBatteryStateFull:
+            snap.batteryStateText = @"Заряжен (100%)";
+            break;
+        case UIDeviceBatteryStateUnplugged:
+            snap.batteryStateText = @"От батареи";
+            break;
+        default:
+            snap.batteryStateText = @"Неизвестно";
+            break;
+    }
 
     NSMutableArray<NSString *> *dylibs = [NSMutableArray array];
     uint32_t imgCount = _dyld_image_count();
