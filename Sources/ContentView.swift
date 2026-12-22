@@ -1,9 +1,26 @@
 import SwiftUI
 
+struct StatRow: View {
+    let title: String
+    let value: String
+    
+    var body: some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(value)
+                .foregroundColor(.secondary)
+                .font(.system(.body, design: .monospaced))
+        }
+    }
+}
+
 struct ContentView: View {
     @State private var snap: SystemSnapshot = KernelBridge.captureSnapshot()
-    @State private var benchTimeMs: Double?
-    @State private var isBenchmarking = false
+    @State private var singleCoreMs: Double?
+    @State private var multiCoreMs: Double?
+    @State private var diskSpeedMBs: Double?
+    @State private var activeTest: String?
     
     let timer = Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()
     
@@ -11,9 +28,10 @@ struct ContentView: View {
         NavigationView {
             List {
                 Section("Ядро Darwin / Железо") {
-                    LabeledContent("Модель платы", value: snap.machineArch)
-                    LabeledContent("Версия ядра XNU", value: snap.kernelVersion)
-                    LabeledContent("Ядра процессора", value: "\(snap.cpuCores) ядер")
+                    StatRow(title: "Модель платы", value: snap.machineArch)
+                    StatRow(title: "Версия ядра XNU", value: snap.kernelVersion)
+                    StatRow(title: "Ядра / Потоки", value: "\(snap.cpuCores) ядер / \(snap.activeThreads) пот.")
+                    StatRow(title: "Без перезагрузки", value: snap.uptimeFormatted)
                 }
                 
                 Section("Оперативная память (Mach VM)") {
@@ -32,47 +50,98 @@ struct ContentView: View {
                     }
                 }
                 
-                Section("Сетевой трафик (BSD Sockets)") {
-                    LabeledContent("Получено (RX)", value: String(format: "%.1f МБ", snap.rxMegabytes))
-                    LabeledContent("Отправлено (TX)", value: String(format: "%.1f МБ", snap.txMegabytes))
+                Section("Сеть и интерфейсы (BSD Sockets)") {
+                    StatRow(title: "Wi-Fi IP (en0)", value: snap.wifiIP)
+                    StatRow(title: "Сотовый IP (pdp_ip)", value: snap.cellIP)
+                    StatRow(title: "Получено (RX)", value: String(format: "%.1f МБ", snap.rxMegabytes))
+                    StatRow(title: "Отправлено (TX)", value: String(format: "%.1f МБ", snap.txMegabytes))
                 }
                 
-                Section("Стресс-тест процессора (C++)") {
-                    Button(action: startBench) {
+                Section("Аппаратные стресс-тесты (C / C++)") {
+                    Button(action: runSingleCore) {
                         HStack {
-                            Text(isBenchmarking ? "Вычисление 25 млн циклов..." : "Запустить C++ бенчмарк CPU")
+                            Text(activeTest == "single" ? "Тест 1 ядра..." : "C++ Тест 1 ядра (25M)")
                             Spacer()
-                            if let ms = benchTimeMs {
+                            if let ms = singleCoreMs {
                                 Text(String(format: "%.1f мс", ms))
                                     .foregroundColor(.green)
                                     .fontWeight(.bold)
                             }
                         }
                     }
-                    .disabled(isBenchmarking)
+                    .disabled(activeTest != nil)
+                    
+                    Button(action: runMultiCore) {
+                        HStack {
+                            Text(activeTest == "multi" ? "Нагрузка всех \(snap.cpuCores) ядер..." : "C++ Тест всех \(snap.cpuCores) ядер")
+                            Spacer()
+                            if let ms = multiCoreMs {
+                                Text(String(format: "%.1f мс", ms))
+                                    .foregroundColor(.orange)
+                                    .fontWeight(.bold)
+                            }
+                        }
+                    }
+                    .disabled(activeTest != nil)
+                    
+                    Button(action: runDiskTest) {
+                        HStack {
+                            Text(activeTest == "disk" ? "Запись/чтение 64 МБ..." : "C Тест скорости NVMe диска")
+                            Spacer()
+                            if let speed = diskSpeedMBs {
+                                Text(String(format: "%.0f МБ/с", speed))
+                                    .foregroundColor(.blue)
+                                    .fontWeight(.bold)
+                            }
+                        }
+                    }
+                    .disabled(activeTest != nil)
                 }
                 
-                Section("Загруженные библиотеки в памяти (dyld)") {
+                Section("Библиотеки в памяти (dyld)") {
                     ForEach(snap.loadedDylibs, id: \.self) { lib in
                         Text(lib)
                             .font(.system(.caption, design: .monospaced))
                     }
                 }
             }
-            .navigationTitle("KernelPulse")
+            .navigationTitle("KernelPulse v1.1")
             .onReceive(timer) { _ in
                 snap = KernelBridge.captureSnapshot()
             }
         }
     }
     
-    private func startBench() {
-        isBenchmarking = true
+    private func runSingleCore() {
+        activeTest = "single"
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = KernelBridge.runCPUBenchmark()
+            let res = KernelBridge.runCPUBenchmark()
             DispatchQueue.main.async {
-                benchTimeMs = result
-                isBenchmarking = false
+                singleCoreMs = res
+                activeTest = nil
+            }
+        }
+    }
+    
+    private func runMultiCore() {
+        activeTest = "multi"
+        let cores = snap.cpuCores
+        DispatchQueue.global(qos: .userInitiated).async {
+            let res = KernelBridge.runMultiCoreBenchmark(cores)
+            DispatchQueue.main.async {
+                multiCoreMs = res
+                activeTest = nil
+            }
+        }
+    }
+    
+    private func runDiskTest() {
+        activeTest = "disk"
+        DispatchQueue.global(qos: .userInitiated).async {
+            let res = KernelBridge.runDiskBenchmark()
+            DispatchQueue.main.async {
+                diskSpeedMBs = res
+                activeTest = nil
             }
         }
     }
