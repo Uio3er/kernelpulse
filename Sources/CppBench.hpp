@@ -6,6 +6,7 @@ extern "C" {
 #endif
 
 double run_cpp_cpu_benchmark(void);
+double run_cpp_multicore_benchmark(int threads);
 
 #ifdef __cplusplus
 }
