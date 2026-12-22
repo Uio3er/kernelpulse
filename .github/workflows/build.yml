@@ -1,34 +1,6 @@
-name: Build KernelPulse IPA
-
-on:
-  push:
-    branches: [ main ]
-  workflow_dispatch:
-
-permissions:
-  contents: write
-
-jobs:
-  build:
-    runs-on: macos-15-intel
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install XcodeGen
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download -R yonaskolb/XcodeGen -p "xcodegen.zip"
-          unzip -q xcodegen.zip
-          sudo mv xcodegen/bin/xcodegen /usr/local/bin/xcodegen
-
-      - name: Run Build Script
-        run: bash build.sh
-
-      - name: Publish to Releases
+     - name: Publish to Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.0
-          name: KernelPulse v1.1.0
+          tag_name: v1.2.0
+          name: KernelPulse v1.2.0
           files: KernelPulse.ipa
