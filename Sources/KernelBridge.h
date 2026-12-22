@@ -9,6 +9,10 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, assign) double rxMegabytes;
 @property (nonatomic, assign) double txMegabytes;
 @property (nonatomic, assign) int cpuCores;
+@property (nonatomic, assign) int activeThreads;
+@property (nonatomic, copy) NSString *uptimeFormatted;
+@property (nonatomic, copy) NSString *wifiIP;
+@property (nonatomic, copy) NSString *cellIP;
 @property (nonatomic, copy) NSString *kernelVersion;
 @property (nonatomic, copy) NSString *machineArch;
 @property (nonatomic, strong) NSArray<NSString *> *loadedDylibs;
@@ -17,6 +21,8 @@ NS_ASSUME_NONNULL_BEGIN
 @interface KernelBridge : NSObject
 + (SystemSnapshot *)captureSnapshot;
 + (double)runCPUBenchmark;
++ (double)runMultiCoreBenchmark:(int)cores;
++ (double)runDiskBenchmark;
 @end
 
 NS_ASSUME_NONNULL_END
