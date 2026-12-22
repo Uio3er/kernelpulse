@@ -15,6 +15,11 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy) NSString *cellIP;
 @property (nonatomic, copy) NSString *kernelVersion;
 @property (nonatomic, copy) NSString *machineArch;
+@property (nonatomic, copy) NSString *thermalStateText;
+@property (nonatomic, assign) int thermalLevel;
+@property (nonatomic, assign) int batteryPercent;
+@property (nonatomic, copy) NSString *batteryStateText;
+@property (nonatomic, assign) BOOL isLowPowerMode;
 @property (nonatomic, strong) NSArray<NSString *> *loadedDylibs;
 @end
 
