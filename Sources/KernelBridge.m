@@ -30,12 +30,20 @@
     snap.rxMegabytes = raw.rxMegabytes;
     snap.txMegabytes = raw.txMegabytes;
     snap.cpuCores = raw.cpuCores;
+    snap.activeThreads = raw.activeThreads;
+    snap.wifiIP = [NSString stringWithUTF8String:raw.wifiIP] ?: @"—";
+    snap.cellIP = [NSString stringWithUTF8String:raw.cellIP] ?: @"—";
     snap.kernelVersion = [self sysctlStringForKey:"kern.osrelease"];
     snap.machineArch = [self sysctlStringForKey:"hw.machine"];
 
+    long days = raw.uptimeSeconds / 86400;
+    long hours = (raw.uptimeSeconds % 86400) / 3600;
+    long mins = (raw.uptimeSeconds % 3600) / 60;
+    snap.uptimeFormatted = [NSString stringWithFormat:@"%ldд %ldч %ldм", days, hours, mins];
+
     NSMutableArray<NSString *> *dylibs = [NSMutableArray array];
     uint32_t imgCount = _dyld_image_count();
-    for (uint32_t i = 0; i < imgCount && i < 45; i++) {
+    for (uint32_t i = 0; i < imgCount && i < 50; i++) {
         const char *name = _dyld_get_image_name(i);
         if (name) {
             NSString *fullPath = [NSString stringWithUTF8String:name];
@@ -50,6 +58,15 @@
 
 + (double)runCPUBenchmark {
     return run_cpp_cpu_benchmark();
+}
+
++ (double)runMultiCoreBenchmark:(int)cores {
+    return run_cpp_multicore_benchmark(cores);
+}
+
++ (double)runDiskBenchmark {
+    NSString *tmp = [NSTemporaryDirectory() stringByAppendingPathComponent:@"kp_nvme_test.bin"];
+    return run_c_disk_benchmark([tmp UTF8String]);
 }
 
 @end
