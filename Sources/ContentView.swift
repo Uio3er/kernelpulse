@@ -23,6 +23,10 @@ struct ContentView: View {
     @State private var diskSpeedMBs: Double?
     @State private var activeTest: String?
     
+    @State private var targetIP: String = "192.168.53.12"
+    @State private var scanResults: [String] = []
+    @State private var isScanning: Bool = false
+    
     let timer = Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()
     
     private var thermalColor: Color {
@@ -88,6 +92,33 @@ struct ContentView: View {
                     StatRow(title: "Отправлено (TX)", value: String(format: "%.1f МБ", snap.txMegabytes))
                 }
                 
+                Section("Сканер портов по Wi-Fi (Objective-C++)") {
+                    HStack {
+                        Text("IP устройства")
+                        Spacer()
+                        TextField("192.168.x.x", text: $targetIP)
+                            .multilineTextAlignment(.trailing)
+                            .keyboardType(.decimalPad)
+                            .font(.system(.body, design: .monospaced))
+                    }
+                    
+                    Button(action: runPortScan) {
+                        HStack {
+                            Text(isScanning ? "Сканирование портов..." : "Сканировать порты устройства")
+                            Spacer()
+                            if isScanning {
+                                ProgressView()
+                            }
+                        }
+                    }
+                    .disabled(isScanning || targetIP.isEmpty)
+                    
+                    ForEach(scanResults, id: \.self) { line in
+                        Text(line)
+                            .font(.system(.footnote, design: .monospaced))
+                    }
+                }
+                
                 Section("Аппаратные стресс-тесты (C / C++)") {
                     Button(action: runSingleCore) {
                         HStack {
@@ -136,9 +167,22 @@ struct ContentView: View {
                     }
                 }
             }
-            .navigationTitle("KernelPulse v1.2")
+            .navigationTitle("KernelPulse v1.3")
             .onReceive(timer) { _ in
                 snap = KernelBridge.captureSnapshot()
+            }
+        }
+    }
+    
+    private func runPortScan() {
+        isScanning = true
+        scanResults = []
+        let ip = targetIP.trimmingCharacters(in: .whitespacesAndNewlines)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let found = PortScanner.scanHost(ip)
+            DispatchQueue.main.async {
+                scanResults = found
+                isScanning = false
             }
         }
     }
