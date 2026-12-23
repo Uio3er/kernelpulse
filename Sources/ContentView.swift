@@ -1,223 +1,145 @@
 import SwiftUI
 
-struct StatRow: View {
-    let title: String
-    let value: String
-    var valueColor: Color = .secondary
-    
-    var body: some View {
-        HStack {
-            Text(title)
-            Spacer()
-            Text(value)
-                .foregroundColor(valueColor)
-                .font(.system(.body, design: .monospaced))
-        }
-    }
-}
-
 struct ContentView: View {
-    @State private var snap: SystemSnapshot = KernelBridge.captureSnapshot()
-    @State private var singleCoreMs: Double?
-    @State private var multiCoreMs: Double?
-    @State private var diskSpeedMBs: Double?
-    @State private var activeTest: String?
-    
-    @State private var targetIP: String = "192.168.53.12"
-    @State private var scanResults: [String] = []
-    @State private var isScanning: Bool = false
-    
-    let timer = Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()
-    
-    private var thermalColor: Color {
-        switch snap.thermalLevel {
-        case 0: return .green
-        case 1: return .yellow
-        case 2: return .orange
-        default: return .red
+    @State private var st = KernelBridge.fetchStats()
+    @State private var history: [Double] = Array(repeating: 0, count: 20)
+    @State private var benchMs = 0.0
+    @State private var busyBench = false
+    @State private var ports: [Int] = []
+    @State private var hosts: [String] = []
+    @State private var busyNet = false
+    @State private var speedMbps = 0.0
+    @State private var busySpeed = false
+
+    let timer = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
+
+    private var thermalText: (String, Color) {
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal: return ("Норма", .green)
+        case .fair: return ("Тёплый", .yellow)
+        case .serious: return ("Горячий", .orange)
+        case .critical: return ("Перегрев!", .red)
+        @unknown default: return ("Норма", .green)
         }
     }
-    
+
+    private var uptimeString: String {
+        let sec = Int(st.uptimeSeconds)
+        let d = sec / 86400
+        let h = (sec % 86400) / 3600
+        let m = (sec % 3600) / 60
+        return d > 0 ? "\(d)д \(h)ч \(m)м" : "\(h)ч \(m)м"
+    }
+
     var body: some View {
         NavigationView {
             List {
-                Section("Нагрев корпуса и питание") {
+                Section("Ядро XNU · \(st.modelCode) (iOS \(st.osVersion))") {
                     HStack {
-                        Image(systemName: snap.thermalLevel >= 2 ? "flame.fill" : "thermometer.medium")
-                            .foregroundColor(thermalColor)
-                        Text("Температура ядра")
+                        Text("Нагрузка CPU")
                         Spacer()
-                        Text(snap.thermalStateText)
-                            .foregroundColor(thermalColor)
-                            .fontWeight(.semibold)
+                        Text(String(format: "%.1f%%", st.cpuUsage)).bold().foregroundColor(.blue)
                     }
-                    StatRow(
-                        title: "Заряд батареи",
-                        value: snap.batteryPercent >= 0 ? "\(snap.batteryPercent)% (\(snap.batteryStateText))" : snap.batteryStateText
-                    )
-                    StatRow(
-                        title: "Энергосбережение",
-                        value: snap.isLowPowerMode ? "Включено" : "Выключено",
-                        valueColor: snap.isLowPowerMode ? .yellow : .secondary
-                    )
-                }
-                
-                Section("Ядро Darwin / Железо") {
-                    StatRow(title: "Модель платы", value: snap.machineArch)
-                    StatRow(title: "Версия ядра XNU", value: snap.kernelVersion)
-                    StatRow(title: "Ядра / Потоки", value: "\(snap.cpuCores) ядер / \(snap.activeThreads) пот.")
-                    StatRow(title: "Без перезагрузки", value: snap.uptimeFormatted)
-                }
-                
-                Section("Оперативная память (Mach VM)") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("Занято RAM")
-                            Spacer()
-                            Text(String(format: "%.0f / %.0f МБ", snap.ramUsedMB, snap.ramTotalMB))
-                                .fontWeight(.semibold)
+                    HStack(alignment: .bottom, spacing: 3) {
+                        ForEach(0..<history.count, id: \.self) { i in
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(Color.blue.opacity(0.8))
+                                .frame(height: max(4, CGFloat(history[i]) * 0.45))
                         }
-                        ProgressView(value: min(snap.ramUsedMB, snap.ramTotalMB), total: max(snap.ramTotalMB, 1))
-                            .tint(.green)
-                        Text(String(format: "Сжато ядром (Compressor): %.0f МБ", snap.ramCompressedMB))
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                }
-                
-                Section("Сеть и интерфейсы (BSD Sockets)") {
-                    StatRow(title: "Wi-Fi IP (en0)", value: snap.wifiIP)
-                    StatRow(title: "Сотовый IP (pdp_ip)", value: snap.cellIP)
-                    StatRow(title: "Получено (RX)", value: String(format: "%.1f МБ", snap.rxMegabytes))
-                    StatRow(title: "Отправлено (TX)", value: String(format: "%.1f МБ", snap.txMegabytes))
-                }
-                
-                Section("Сканер портов по Wi-Fi (Objective-C++)") {
+                    }.frame(height: 46)
+
                     HStack {
-                        Text("IP устройства")
+                        Text("Оперативная память")
                         Spacer()
-                        TextField("192.168.x.x", text: $targetIP)
-                            .multilineTextAlignment(.trailing)
-                            .keyboardType(.decimalPad)
-                            .font(.system(.body, design: .monospaced))
+                        Text(String(format: "%.0f / %.0f МБ", st.ramUsedMB, st.ramTotalMB))
                     }
-                    
-                    Button(action: runPortScan) {
-                        HStack {
-                            Text(isScanning ? "Сканирование портов..." : "Сканировать порты устройства")
-                            Spacer()
-                            if isScanning {
-                                ProgressView()
-                            }
-                        }
+                    HStack {
+                        Text("Аптайм без перезагрузки")
+                        Spacer()
+                        Text(uptimeString).foregroundColor(.mint)
                     }
-                    .disabled(isScanning || targetIP.isEmpty)
-                    
-                    ForEach(scanResults, id: \.self) { line in
-                        Text(line)
-                            .font(.system(.footnote, design: .monospaced))
+                    HStack {
+                        Text("Нагрев процессора")
+                        Spacer()
+                        Text(thermalText.0).bold().foregroundColor(thermalText.1)
                     }
                 }
-                
-                Section("Аппаратные стресс-тесты (C / C++)") {
-                    Button(action: runSingleCore) {
+
+                Section("Сеть & SpeedTest") {
+                    HStack { Text("Wi-Fi (en0)"); Spacer(); Text(st.wifiIP).foregroundColor(.green) }
+                    HStack { Text("VPN (\(st.vpnInterface))"); Spacer(); Text(st.vpnIP).foregroundColor(st.vpnActive ? .green : .secondary) }
+                    HStack {
+                        Text("Пинг до 1.1.1.1")
+                        Spacer()
+                        Text(st.pingMs > 0 ? String(format: "%.0f мс", st.pingMs) : "Офлайн").foregroundColor(.orange)
+                    }
+                    Button(busySpeed ? "Замер скорости..." : "Запустить SpeedTest") {
+                        runSpeedTest()
+                    }.disabled(busySpeed)
+                    if speedMbps > 0 {
                         HStack {
-                            Text(activeTest == "single" ? "Тест 1 ядра..." : "C++ Тест 1 ядра (25M)")
+                            Text("Скорость скачивания")
                             Spacer()
-                            if let ms = singleCoreMs {
-                                Text(String(format: "%.1f мс", ms))
-                                    .foregroundColor(.green)
-                                    .fontWeight(.bold)
-                            }
+                            Text(String(format: "%.1f Мбит/с", speedMbps)).bold().foregroundColor(.green)
                         }
                     }
-                    .disabled(activeTest != nil)
-                    
-                    Button(action: runMultiCore) {
-                        HStack {
-                            Text(activeTest == "multi" ? "Нагрузка всех \(snap.cpuCores) ядер..." : "C++ Тест всех \(snap.cpuCores) ядер")
-                            Spacer()
-                            if let ms = multiCoreMs {
-                                Text(String(format: "%.1f мс", ms))
-                                    .foregroundColor(.orange)
-                                    .fontWeight(.bold)
-                            }
-                        }
-                    }
-                    .disabled(activeTest != nil)
-                    
-                    Button(action: runDiskTest) {
-                        HStack {
-                            Text(activeTest == "disk" ? "Запись/чтение 64 МБ..." : "C Тест скорости NVMe диска")
-                            Spacer()
-                            if let speed = diskSpeedMBs {
-                                Text(String(format: "%.0f МБ/с", speed))
-                                    .foregroundColor(.blue)
-                                    .fontWeight(.bold)
-                            }
-                        }
-                    }
-                    .disabled(activeTest != nil)
                 }
-                
-                Section("Библиотеки в памяти (dyld)") {
-                    ForEach(snap.loadedDylibs, id: \.self) { lib in
-                        Text(lib)
-                            .font(.system(.caption, design: .monospaced))
+
+                Section("LAN-радар Wi-Fi сети (C)") {
+                    Button(busyNet ? "Сканирую подсеть..." : "Найти устройства в Wi-Fi") {
+                        busyNet = true
+                        Task.detached {
+                            let found = KernelBridge.scanLocalNetwork()
+                            await MainActor.run { hosts = found; busyNet = false }
+                        }
+                    }.disabled(busyNet)
+                    ForEach(hosts, id: \.self) { h in
+                        Text(h).font(.system(.caption, design: .monospaced))
+                    }
+                }
+
+                Section("Бенчмарк & Порты (ObjC++)") {
+                    Button(busyBench ? "Тест 25M циклов..." : "C-тест CPU (\(st.cpuCores) яд.)") {
+                        busyBench = true
+                        Task.detached {
+                            let ms = KernelBridge.runCPUBenchmark()
+                            await MainActor.run { benchMs = ms; busyBench = false }
+                        }
+                    }.disabled(busyBench)
+                    if benchMs > 0 {
+                        HStack { Text("Результат CPU"); Spacer(); Text(String(format: "%.1f мс", benchMs)).bold().foregroundColor(.orange) }
+                    }
+
+                    Button("Сканер локальных портов") {
+                        ports = KernelBridge.scanLocalPorts().map { $0.intValue }
+                    }
+                    if !ports.isEmpty {
+                        Text("Открытые порты: " + ports.map(String.init).joined(separator: ", "))
+                            .font(.caption).foregroundColor(.green)
                     }
                 }
             }
             .navigationTitle("KernelPulse v1.3")
             .onReceive(timer) { _ in
-                snap = KernelBridge.captureSnapshot()
+                st = KernelBridge.fetchStats()
+                history.removeFirst()
+                history.append(min(100, st.cpuUsage))
             }
         }
     }
-    
-    private func runPortScan() {
-        isScanning = true
-        scanResults = []
-        let ip = targetIP.trimmingCharacters(in: .whitespacesAndNewlines)
-        DispatchQueue.global(qos: .userInitiated).async {
-            let found = PortScanner.scanHost(ip)
+
+    private func runSpeedTest() {
+        guard let url = URL(string: "https://cloudflare.com") else { return }
+        busySpeed = true
+        let t0 = CFAbsoluteTimeGetCurrent()
+        URLSession.shared.dataTask(with: url) { data, _, _ in
+            let dt = CFAbsoluteTimeGetCurrent() - t0
             DispatchQueue.main.async {
-                scanResults = found
-                isScanning = false
+                if let bytes = data?.count, bytes > 0, dt > 0 {
+                    speedMbps = (Double(bytes) * 8.0) / (dt * 1_000_000.0)
+                }
+                busySpeed = false
             }
-        }
-    }
-    
-    private func runSingleCore() {
-        activeTest = "single"
-        DispatchQueue.global(qos: .userInitiated).async {
-            let res = KernelBridge.runCPUBenchmark()
-            DispatchQueue.main.async {
-                singleCoreMs = res
-                activeTest = nil
-            }
-        }
-    }
-    
-    private func runMultiCore() {
-        activeTest = "multi"
-        let cores = snap.cpuCores
-        DispatchQueue.global(qos: .userInitiated).async {
-            let res = KernelBridge.runMultiCoreBenchmark(cores)
-            DispatchQueue.main.async {
-                multiCoreMs = res
-                activeTest = nil
-            }
-        }
-    }
-    
-    private func runDiskTest() {
-        activeTest = "disk"
-        DispatchQueue.global(qos: .userInitiated).async {
-            let res = KernelBridge.runDiskBenchmark()
-            DispatchQueue.main.async {
-                diskSpeedMBs = res
-                activeTest = nil
-            }
-        }
+        }.resume()
     }
 }
