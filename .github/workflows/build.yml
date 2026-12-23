@@ -10,23 +10,19 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-latest
+    timeout-minutes: 15
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Install XcodeGen
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download -R yonaskolb/XcodeGen -p "xcodegen.zip"
-          unzip -q xcodegen.zip
-          sudo mv xcodegen/bin/xcodegen /usr/local/bin/xcodegen
+        run: brew install xcodegen
 
-      - name: Run Build Script
+      - name: Build IPA
         run: bash build.sh
 
-      - name: Publish to Releases
+      - name: Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.3.0
